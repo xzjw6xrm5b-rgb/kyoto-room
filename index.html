@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>京都日夜小房間 // Kyoto Room</title>
+  <style>
+    :root {
+      --honey-red: #ff2e63;
+      --honey-glow: rgba(255, 46, 99, 0.45);
+      --glass-bg: rgba(16, 16, 22, 0.68);
+      --glass-border: rgba(255, 255, 255, 0.14);
+      --text-main: #f4f4f6;
+      --text-sub: #a6a8b8;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b0c10; color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Segoe UI", sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container { position: fixed; inset: 0; touch-action: none; }
+
+    .hud-top {
+      position: fixed; top: 16px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: flex-start;
+      pointer-events: none; z-index: 10; gap: 12px;
+    }
+    .title-badge {
+      background: var(--glass-bg); backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border); border-radius: 14px;
+      padding: 10px 14px; pointer-events: auto; max-width: calc(100vw - 200px);
+    }
+    .title-badge h1 { font-size: 14px; font-weight: 600; letter-spacing: 0.06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .title-badge p { font-size: 11px; color: var(--text-sub); margin-top: 2px; }
+
+    .top-actions { display: flex; gap: 8px; pointer-events: auto; flex-wrap: nowrap; justify-content: flex-end; }
+    .pill-btn {
+      background: var(--glass-bg); backdrop-filter: blur(12px);
+      border: 1px solid var(--glass-border); color: var(--text-main);
+      border-radius: 999px; padding: 8px 13px; font-size: 12px;
+      cursor: pointer; transition: all 0.2s ease; display: flex; align-items: center; gap: 5px;
+      white-space: nowrap;
+    }
+    .pill-btn:hover, .pill-btn:focus { border: 1px solid var(--honey-red); outline: none; }
+    .pill-btn.active {
+      background: rgba(255, 46, 99, 0.22); border: 1px solid var(--honey-red);
+      box-shadow: 0 0 14px var(--honey-glow);
+    }
+
+    .hud-bottom {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      width: min(92vw, 520px);
+      background: var(--glass-bg); backdrop-filter: blur(14px);
+      border: 1px solid var(--glass-border); border-radius: 18px;
+      padding: 12px 16px; z-index: 10;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .time-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px; }
+    .time-display { font-variant-numeric: tabular-nums; font-weight: 600; color: #fff; white-space: nowrap; }
+    .preset-group { display: flex; gap: 6px; flex-wrap: nowrap; }
+    .mini-btn {
+      background: rgba(255,255,255,0.08); border: 1px solid transparent;
+      color: var(--text-main); border-radius: 8px; padding: 3px 8px;
+      font-size: 11px; cursor: pointer; white-space: nowrap; transition: all 0.2s;
+    }
+    .mini-btn:hover, .mini-btn:focus { border-color: var(--honey-red); color: #fff; outline: none; }
+    .mini-btn.active { border-color: var(--honey-red); color: #fff; }
+
+    input[type="range"] {
+      width: 100%; accent-color: var(--honey-red); cursor: pointer; height: 4px;
+    }
+
+    .detail-card {
+      position: fixed; right: 18px; top: 82px; width: min(88vw, 320px);
+      background: rgba(14, 14, 20, 0.84); backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 46, 99, 0.45);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55), 0 0 20px rgba(255, 46, 99, 0.18);
+      border-radius: 16px; padding: 16px; z-index: 20;
+      transform: translateY(10px); opacity: 0; pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    .detail-card.open { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .detail-card h2 { font-size: 15px; color: #ff6b93; margin-bottom: 6px; }
+    .detail-card p { font-size: 12.5px; line-height: 1.6; color: #dcdde6; margin-bottom: 12px; }
+    .card-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+    #hover-tooltip {
+      position: fixed; pointer-events: none; z-index: 15;
+      background: rgba(15, 15, 22, 0.85); border: 1px solid var(--honey-red);
+      color: #fff; font-size: 11px; padding: 4px 9px; border-radius: 8px;
+      transform: translate(-50%, -140%); opacity: 0; transition: opacity 0.15s;
+      white-space: nowrap;
+    }
+
+    #crosshair {
+      display: none; position: fixed; left: 50%; top: 50%;
+      width: 16px; height: 16px; transform: translate(-50%, -50%);
+      pointer-events: none; z-index: 12;
+    }
+    #crosshair::before, #crosshair::after {
+      content: ""; position: absolute; background: rgba(255,255,255,0.88);
+    }
+    #crosshair::before { left: 7px; top: 0; width: 2px; height: 16px; }
+    #crosshair::after { top: 7px; left: 0; height: 2px; width: 16px; }
+    body.fp-mode #crosshair { display: block; }
+    #crosshair.hot::before, #crosshair.hot::after { background: #ff2e63; }
+
+    #fp-hint {
+      display: none; position: fixed; left: 50%; bottom: 108px;
+      transform: translateX(-50%); z-index: 12; pointer-events: none;
+      background: var(--glass-bg); border: 1px solid var(--glass-border);
+      border-radius: 999px; padding: 6px 12px; font-size: 12px; color: #eee;
+      white-space: nowrap;
+    }
+    body.fp-mode:not(.is-touch) #fp-hint { display: block; }
+
+    .joystick {
+      display: none; position: fixed; left: 16px; bottom: 18px; z-index: 30;
+      width: 108px; height: 108px; border-radius: 50%;
+      background: rgba(16, 16, 22, 0.45);
+      border: 1px solid rgba(255,255,255,0.18);
+      touch-action: none;
+    }
+    .joystick .joy-knob {
+      position: absolute; left: 50%; top: 50%; width: 46px; height: 46px;
+      border-radius: 50%; transform: translate(-50%, -50%);
+      background: rgba(255, 46, 99, 0.55);
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+    body.fp-mode.is-touch .joystick { display: block; }
+
+    body.fp-mode .hud-bottom {
+      left: auto; right: 16px; bottom: 14px; transform: none;
+      width: min(520px, calc(100vw - 32px));
+    }
+
+    @media (max-width: 600px) {
+      .detail-card { right: 50%; transform: translate(50%, 10px); top: auto; bottom: 108px; }
+      .detail-card.open { transform: translate(50%, 0); }
+    }
+
+    @media (max-width: 480px) {
+      .hud-top { gap: 8px; }
+      .title-badge { max-width: calc(100vw - 214px); padding: 8px 10px; }
+      body.fp-mode .hud-bottom { width: calc(100vw - 148px); right: 8px; bottom: 10px; }
+      .title-badge h1 { font-size: 11px; letter-spacing: 0; }
+      .title-badge p { display: none; }
+      .top-actions { gap: 6px; }
+      .pill-btn {
+        width: 40px; height: 40px; padding: 0; border-radius: 12px;
+        justify-content: center;
+      }
+      .pill-btn .btn-text { display: none; }
+      .pill-btn > span:first-child { font-size: 16px; line-height: 1; }
+      .hud-bottom { width: calc(100vw - 24px); padding: 10px 12px; }
+      .time-row { display: contents; }
+      .time-display { order: 1; }
+      .hud-bottom input[type="range"] { order: 2; }
+      .preset-group {
+        order: 3; width: 100%;
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+      }
+      .mini-btn { padding: 6px 2px; font-size: 11px; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+  <div id="hover-tooltip"></div>
+  <div id="crosshair"></div>
+  <div id="fp-hint">點擊畫面鎖定滑鼠 · WASD 移動 · Esc 解除</div>
+  <div id="joystick" class="joystick"><div class="joy-knob"></div></div>
+
+  <div class="hud-top">
+    <div class="title-badge">
+      <h1>KYOTO STUDIO // 京都日夜小房間</h1>
+      <p id="env-subtitle">拖曳環視 · 點擊電腦 / 黑膠 / 綠植 / 蜜紅燈條互動</p>
+    </div>
+    <div class="top-actions">
+      <button class="pill-btn" id="btn-hints"><span>✨</span><span class="btn-text"> 互動提示</span></button>
+      <button class="pill-btn active" id="btn-led"><span>🔴</span><span class="btn-text"> 燈條：自動</span></button>
+      <button class="pill-btn" id="btn-view"><span>🚶</span><span class="btn-text"> 第一人稱</span></button>
+      <button class="pill-btn" id="btn-gyro"><span>📱</span><span class="btn-text"> 陀螺儀</span></button>
+      <button class="pill-btn" id="btn-reset" style="display:none;"><span>↩</span><span class="btn-text"> 返回全景</span></button>
+    </div>
+  </div>
+
+  <div class="detail-card" id="detail-card">
+    <h2 id="card-title">物件名稱</h2>
+    <p id="card-desc">描述內容</p>
+    <div class="card-actions" id="card-actions"></div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="time-row">
+      <span class="time-display" id="time-label">22:30 · 京都夜色</span>
+      <div class="preset-group">
+        <button class="mini-btn" data-time="14.0">☀️ 白天</button>
+        <button class="mini-btn" data-time="17.75">🌇 黃昏</button>
+        <button class="mini-btn" data-time="22.5">🌙 夜晚</button>
+        <button class="mini-btn active" id="btn-auto-time">▶ 自動流逝</button>
+      </div>
+    </div>
+    <input type="range" id="time-slider" min="0" max="24" step="0.05" value="22.5" />
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const state = {
+      timeOfDay: 22.5,
+      autoTime: true,
+      ledMode: 'auto',
+      vinylPlaying: false,
+      pcScreenMode: 0,
+      showHints: false,
+      gyroEnabled: false,
+      focusedTarget: null,
+      viewMode: 'diorama',
+    };
+
+    const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    const isPortrait = () => window.innerHeight > window.innerWidth;
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x1a1530);
+    scene.fog = new THREE.FogExp2(0x1a1530, 0.018);
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 100);
+    
+    function updateCameraForAspect() {
+      const aspect = window.innerWidth / window.innerHeight;
+      if (aspect < 1) {
+        const vFov = THREE.MathUtils.degToRad(camera.fov);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+        const radius = 3.55;
+        const dist = (radius * 1.12) / Math.sin(Math.min(vFov, hFov) / 2);
+        const target = new THREE.Vector3(0, 1.55, -0.15);
+        const dir = new THREE.Vector3(1, 0.55, 1).normalize();
+        camera.position.copy(target).addScaledVector(dir, dist);
+        controls.target.copy(target);
+        controls.maxDistance = dist * 1.35;
+        controls.minDistance = Math.min(2.2, dist * 0.35);
+      } else {
+        camera.position.copy(defaultCamPos);
+        controls.target.copy(defaultTarget);
+        controls.maxDistance = 14;
+        controls.minDistance = 2.2;
+      }
+    }
+    
+    const defaultCamPos = new THREE.Vector3(6.2, 4.6, 6.4);
+    const defaultTarget = new THREE.Vector3(-0.3, 1.35, -0.3);
+    camera.position.copy(defaultCamPos);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobile ? 1.5 : 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.0;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.copy(defaultTarget);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 2.2;
+    controls.maxDistance = 14;
+    controls.maxPolarAngle = Math.PI * 0.49;
+    controls.minAzimuthAngle = -Math.PI * 0.05;
+    controls.maxAzimuthAngle = Math.PI * 0.55;
+
+    const hemiLight = new THREE.HemisphereLight(0xffe6c8, 0x3a2418, 0.22);
+    scene.add(hemiLight);
+    const warmFill = new THREE.AmbientLight(0xffd8b0, 0.18);
+    scene.add(warmFill);
+
+    const sunLight = new THREE.DirectionalLight(0xffeedd, 1.8);
+    sunLight.position.set(-6, 7, 3);
+    sunLight.castShadow = true;
+    const shadowRes = isMobile ? 1024 : 2048;
+    sunLight.shadow.mapSize.set(shadowRes, shadowRes);
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 22;
+    sunLight.shadow.camera.left = -6;
+    sunLight.shadow.camera.right = 6;
+    sunLight.shadow.camera.top = 6;
+    sunLight.shadow.camera.bottom = -6;
+    sunLight.target.position.set(-1.2, 0.9, -0.3);
+    scene.add(sunLight.target);
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const honeyLightDesk = new THREE.PointLight(0xff2e63, 0, 7, 2);
+    honeyLightDesk.position.set(-1.3, 1.6, -0.6);
+    scene.add(honeyLightDesk);
+
+    const honeyLightShelf = new THREE.PointLight(0xff1e56, 0, 4.6, 2);
+    honeyLightShelf.position.set(0.65, 2.02, -1.72);
+    scene.add(honeyLightShelf);
+
+    const honeyLightCeiling = new THREE.PointLight(0xff2e63, 0, 5.5, 2);
+    honeyLightCeiling.position.set(-0.35, 2.85, -1.15);
+    scene.add(honeyLightCeiling);
+
+    function createScreenTexture(mode = 0) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512; canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+
+      ctx.fillStyle = '#090a10';
+      ctx.fillRect(0, 0, 512, 256);
+
+      ctx.strokeStyle = mode === 0 ? '#ff2e63' : '#00f5d4';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(10, 10, 492, 236);
+
+      ctx.fillStyle = mode === 0 ? '#ff2e63' : '#00f5d4';
+      ctx.font = 'bold 18px monospace';
+      ctx.fillText(mode === 0 ? 'KYOTO_OS // NIGHT_TERMINAL' : 'AUDIO_WAVE // VINYL_SYNC', 26, 44);
+
+      ctx.fillStyle = '#c8cad8';
+      ctx.font = '13px monospace';
+      const lines = mode === 0
+        ? ['> LOCATION: KYOTO HIGASHIYAMA', '> LIGHTING: HONEY_RED_LED [ACTIVE]', '> STATUS: READY FOR CREATION']
+        : ['> TURNTABLE: 33 1/3 RPM', '> AMBIENT: KYOTO RAIN & LO-FI', '> CLICK VINYL TO TOGGLE'];
+      lines.forEach((l, i) => ctx.fillText(l, 26, 82 + i * 24));
+
+      for (let i = 0; i < 28; i++) {
+        const h = 16 + Math.sin(i * 0.6 + mode * 2) * 28 + 28;
+        ctx.fillStyle = i % 3 === 0 ? '#ff2e63' : '#ff7597';
+        ctx.fillRect(26 + i * 16, 224 - h, 10, h);
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createWalnutFloorTextures() {
+      const size = 512;
+      const colorCanvas = document.createElement('canvas');
+      colorCanvas.width = colorCanvas.height = size;
+      const roughCanvas = document.createElement('canvas');
+      roughCanvas.width = roughCanvas.height = size;
+      const cctx = colorCanvas.getContext('2d');
+      const rctx = roughCanvas.getContext('2d');
+      const plankH = 64;
+      for (let y = 0; y < size; y += plankH) {
+        const tone = 58 + Math.floor(Math.random() * 28);
+        const warm = 28 + Math.floor(Math.random() * 16);
+        cctx.fillStyle = `rgb(${tone + 18}, ${warm + 8}, ${warm - 6})`;
+        cctx.fillRect(0, y, size, plankH - 3);
+        cctx.fillStyle = '#1a100c';
+        cctx.fillRect(0, y + plankH - 3, size, 3);
+        rctx.fillStyle = `rgb(${150 + Math.floor(Math.random() * 30)}, ${150}, ${150})`;
+        rctx.fillRect(0, y, size, plankH - 3);
+        rctx.fillStyle = '#f2f2f2';
+        rctx.fillRect(0, y + plankH - 3, size, 3);
+        for (let g = 0; g < 18; g++) {
+          const gy = y + 4 + Math.random() * (plankH - 10);
+          const shade = 40 + Math.floor(Math.random() * 50);
+          cctx.strokeStyle = `rgba(${shade}, ${shade - 18}, ${shade - 28}, 0.45)`;
+          cctx.lineWidth = 1;
+          cctx.beginPath();
+          cctx.moveTo(0, gy);
+          cctx.bezierCurveTo(size * 0.3, gy + (Math.random() - 0.5) * 4, size * 0.7, gy + (Math.random() - 0.5) * 4, size, gy);
+          cctx.stroke();
+        }
+        const streakY = y + 18 + (y / plankH) % 2 * 16;
+        rctx.fillStyle = '#5a5a5a';
+        rctx.fillRect(0, streakY, size, 7);
+      }
+      const colorMap = new THREE.CanvasTexture(colorCanvas);
+      colorMap.colorSpace = THREE.SRGBColorSpace;
+      colorMap.wrapS = colorMap.wrapT = THREE.RepeatWrapping;
+      colorMap.repeat.set(2, 4);
+      colorMap.anisotropy = 8;
+      const roughMap = new THREE.CanvasTexture(roughCanvas);
+      roughMap.wrapS = roughMap.wrapT = THREE.RepeatWrapping;
+      roughMap.repeat.set(2, 4);
+      roughMap.anisotropy = 8;
+      return { colorMap, roughMap };
+    }
+    const walnutTex = createWalnutFloorTextures();
+    const matWoodFloor = new THREE.MeshStandardMaterial({
+      map: walnutTex.colorMap,
+      roughnessMap: walnutTex.roughMap,
+      roughness: 0.72,
+      metalness: 0.04,
+      color: 0xffffff
+    });
+    const matWallTimber = new THREE.MeshStandardMaterial({ 
+      color: 0x6b4a35, 
+      roughness: 0.75 
+    });
+    const matWallPlaster = new THREE.MeshStandardMaterial({ 
+      color: 0xd9cbb4, 
+      roughness: 0.85 
+    });
+    const matDesk = new THREE.MeshStandardMaterial({ 
+      color: 0x2c221e, 
+      roughness: 0.5 
+    });
+    const matDarkMetal = new THREE.MeshStandardMaterial({ 
+      color: 0x16171d, 
+      roughness: 0.35, 
+      metalness: 0.7 
+    });
+    const matPlant = new THREE.MeshStandardMaterial({ 
+      color: 0x2d6a4f, 
+      roughness: 0.55 
+    });
+    const matPlantLight = new THREE.MeshStandardMaterial({ 
+      color: 0x40916c, 
+      roughness: 0.5 
+    });
+    const matPot = new THREE.MeshStandardMaterial({ 
+      color: 0xc8755e, 
+      roughness: 0.7 
+    });
+    const matHoneyLed = new THREE.MeshStandardMaterial({
+      color: 0xff2e63, 
+      emissive: 0xff1e56, 
+      emissiveIntensity: 0.3, 
+      roughness: 0.2
+    });
+    const matScreen = new THREE.MeshStandardMaterial({
+      map: createScreenTexture(0), 
+      emissiveMap: createScreenTexture(0),
+      emissive: 0xffffff, 
+      emissiveIntensity: 0.7, 
+      roughness: 0.15
+    });
+    const matWashi = new THREE.MeshStandardMaterial({
+      color: 0xf3ead8,
+      roughness: 0.9,
+      transparent: true,
+      opacity: 0.75,
+      side: THREE.DoubleSide
+    });
+
+    const roomGroup = new THREE.Group();
+    scene.add(roomGroup);
+
+    const interactiveObjects = [];
+    function registerInteractive(mesh, meta) {
+      mesh.userData.interactive = meta;
+      interactiveObjects.push(mesh);
+    }
+    
+    window.interactiveObjects = interactiveObjects;
+    window.state = state;
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.2, 5.2), matWoodFloor);
+    floor.position.set(0, -0.1, 0);
+    floor.receiveShadow = true;
+    roomGroup.add(floor);
+
+    const backWallPlaster = new THREE.Mesh(new THREE.BoxGeometry(4.0, 3.2, 0.15), matWallPlaster);
+    backWallPlaster.position.set(0, 1.6, -2.5);
+    backWallPlaster.receiveShadow = true;
+    roomGroup.add(backWallPlaster);
+
+    const backWallTimberL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.6, 0.2), matWallTimber);
+    backWallTimberL.position.set(-2.3, 1.7, -2.5);
+    backWallTimberL.castShadow = true;
+    roomGroup.add(backWallTimberL);
+
+    const backWallTimberR = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.6, 0.2), matWallTimber);
+    backWallTimberR.position.set(2.3, 1.7, -2.5);
+    backWallTimberR.castShadow = true;
+    roomGroup.add(backWallTimberR);
+
+    const backWallTop = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.2, 0.2), matWallTimber);
+    backWallTop.position.set(0, 3.4, -2.5);
+    roomGroup.add(backWallTop);
+
+    const leftWallBottom = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.0, 5.2), matWallPlaster);
+    leftWallBottom.position.set(-2.5, 0.5, 0);
+    leftWallBottom.receiveShadow = true;
+    roomGroup.add(leftWallBottom);
+
+    const leftWallTop = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.6, 5.2), matWallTimber);
+    leftWallTop.position.set(-2.5, 3.2, 0);
+    roomGroup.add(leftWallTop);
+
+    const leftWallBackPillar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 1.2), matWallTimber);
+    leftWallBackPillar.position.set(-2.5, 1.95, -2.0);
+    leftWallBackPillar.castShadow = true;
+    roomGroup.add(leftWallBackPillar);
+
+    const leftWallFrontPillar = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.9, 1.0), matWallTimber);
+    leftWallFrontPillar.position.set(-2.5, 1.95, 2.1);
+    leftWallFrontPillar.castShadow = true;
+    roomGroup.add(leftWallFrontPillar);
+
+    const washiPaper = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.9), matWashi);
+    washiPaper.position.set(-2.42, 1.95, 0.1);
+    washiPaper.rotation.y = Math.PI / 2;
+    roomGroup.add(washiPaper);
+
+    const windowFrameGroup = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x1f1714, roughness: 0.6 });
+    for (let z = -1.3; z <= 1.5; z += 0.35) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.9, 0.04), frameMat);
+      bar.position.set(-2.45, 1.95, z);
+      bar.castShadow = true;
+      windowFrameGroup.add(bar);
+    }
+    for (let y = 1.35; y <= 2.55; y += 0.6) {
+      const hBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, 3.0), frameMat);
+      hBar.position.set(-2.45, y, 0.1);
+      hBar.castShadow = true;
+      windowFrameGroup.add(hBar);
+    }
+    roomGroup.add(windowFrameGroup);
+
+    const deskGroup = new THREE.Group();
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.08, 2.5), matDesk);
+    deskTop.position.set(-1.72, 0.92, -0.35);
+    deskTop.castShadow = true; 
+    deskTop.receiveShadow = true;
+    deskGroup.add(deskTop);
+
+    [[-2.2, -1.45], [-1.25, -1.45], [-2.2, 0.75], [-1.25, 0.75]].forEach(([x, z]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.9, 0.07), matDarkMetal);
+      leg.position.set(x, 0.45, z);
+      leg.castShadow = true;
+      deskGroup.add(leg);
+    });
+
+    const monitorStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.32, 0.18), matDarkMetal);
+    monitorStand.position.set(-1.95, 1.1, -0.35);
+    deskGroup.add(monitorStand);
+
+    const monitorBody = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 1.25), matDarkMetal);
+    monitorBody.position.set(-1.88, 1.42, -0.35);
+    monitorBody.castShadow = true;
+    deskGroup.add(monitorBody);
+
+    const monitorScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 0.5), matScreen);
+    monitorScreen.position.set(-1.838, 1.42, -0.35);
+    monitorScreen.rotation.y = Math.PI / 2;
+    deskGroup.add(monitorScreen);
+
+    const pcCase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.52, 0.24), matDarkMetal);
+    pcCase.position.set(-1.82, 1.22, -1.28);
+    pcCase.castShadow = true;
+    deskGroup.add(pcCase);
+
+    const pcGlassPanel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.02, 0.46, 0.20),
+      new THREE.MeshStandardMaterial({ 
+        color: 0x9ec4e0,
+        transparent: true,
+        opacity: 0.42,
+        metalness: 0.15,
+        roughness: 0.08
+      })
+    );
+    pcGlassPanel.position.set(-1.595, 1.22, -1.28);
+    deskGroup.add(pcGlassPanel);
+
+    const pcGlowStrip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.015, 0.38, 0.15),
+      new THREE.MeshStandardMaterial({
+        color: 0xff2e63,
+        emissive: 0xff1e56,
+        emissiveIntensity: 1.15,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    pcGlowStrip.position.set(-1.605, 1.22, -1.28);
+    deskGroup.add(pcGlowStrip);
+
+    const keyboard = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.03, 0.48), matDarkMetal);
+    keyboard.position.set(-1.45, 0.975, -0.35);
+    deskGroup.add(keyboard);
+
+    roomGroup.add(deskGroup);
+
+    const pcHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.9, 0.9, 1.7), 
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    pcHitbox.position.set(-1.75, 1.35, -0.55);
+    roomGroup.add(pcHitbox);
+    registerInteractive(pcHitbox, {
+      id: 'pc',
+      title: '超寬螢幕工作站 // KYOTO RIG',
+      desc: '靠窗的超寬螢幕與透側主機。點「切換螢幕介面」可在終端與音訊畫面之間切換。',
+      camPos: new THREE.Vector3(-0.35, 1.68, -0.35),
+      camTarget: new THREE.Vector3(-1.85, 1.38, -0.45),
+      highlightMesh: monitorBody
+    });
+
+    const ledStripDesk = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 2.45), matHoneyLed);
+    ledStripDesk.position.set(-2.34, 0.93, -0.35);
+    roomGroup.add(ledStripDesk);
+
+    const shelfBoard = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.06, 0.36), matDesk);
+    shelfBoard.position.set(0.65, 2.35, -2.25);
+    shelfBoard.castShadow = true;
+    roomGroup.add(shelfBoard);
+
+    const ledStripShelf = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.035, 0.035), matHoneyLed);
+    ledStripShelf.position.set(0.65, 2.31, -2.38);
+    roomGroup.add(ledStripShelf);
+
+    const shelfGlowMat = new THREE.MeshBasicMaterial({
+      color: 0xff2e63,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const shelfGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.05, 0.62), shelfGlowMat);
+    shelfGlow.position.set(0.65, 2.08, -2.02);
+    shelfGlow.rotation.x = 0.55;
+    roomGroup.add(shelfGlow);
+
+    const ledCoveBack = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.035, 0.035), matHoneyLed);
+    ledCoveBack.position.set(0, 3.28, -2.38);
+    const ledCoveLeft = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.035, 4.4), matHoneyLed);
+    ledCoveLeft.position.set(-2.38, 3.28, 0.05);
+    roomGroup.add(ledCoveBack, ledCoveLeft);
+
+    const ledHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(2.3, 0.35, 0.5), 
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    ledHitbox.position.set(0.65, 2.35, -2.2);
+    roomGroup.add(ledHitbox);
+    registerInteractive(ledHitbox, {
+      id: 'led',
+      title: '蜜紅氛圍燈條 // HONEY RED LED',
+      desc: '沿著書桌與京都町家木作層架嵌入的蜜紅色燈帶。夜晚自動點亮，也可手動切換呼吸燈或常亮模式。',
+      camPos: new THREE.Vector3(0.65, 2.2, 0.4),
+      camTarget: new THREE.Vector3(0.65, 2.32, -2.25),
+      highlightMesh: ledStripShelf
+    });
+
+    const vinylCabinet = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.78, 0.65), matDesk);
+    vinylCabinet.position.set(0.85, 0.39, -2.08);
+    vinylCabinet.castShadow = true; 
+    vinylCabinet.receiveShadow = true;
+    roomGroup.add(vinylCabinet);
+
+    const turntableBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.46), matDarkMetal);
+    turntableBase.position.set(0.75, 0.82, -2.05);
+    turntableBase.castShadow = true;
+    roomGroup.add(turntableBase);
+
+    const vinylDiscGroup = new THREE.Group();
+    vinylDiscGroup.position.set(0.71, 0.875, -2.05);
+    const vinylDisc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.18, 0.18, 0.012, 32),
+      new THREE.MeshStandardMaterial({ 
+        color: 0x111115, 
+        roughness: 0.22, 
+        metalness: 0.5 
+      })
+    );
+    const vinylLabel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.06, 0.014, 24),
+      matHoneyLed
+    );
+    vinylDiscGroup.add(vinylDisc, vinylLabel);
+    roomGroup.add(vinylDiscGroup);
+
+    const toneArmPivot = new THREE.Group();
+    toneArmPivot.position.set(0.95, 0.89, -2.2);
+    const toneArmRod = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.24, 8),
+      new THREE.MeshStandardMaterial({ 
+        color: 0xd9d9e3, 
+        metalness: 0.85, 
+        roughness: 0.2 
+      })
+    );
+    toneArmRod.rotation.x = Math.PI / 2;
+    toneArmRod.position.set(0, 0, 0.11);
+    toneArmPivot.add(toneArmRod);
+    toneArmPivot.rotation.y = -0.35;
+    roomGroup.add(toneArmPivot);
+
+    const sleeve = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.36, 0.02),
+      new THREE.MeshStandardMaterial({ 
+        color: 0x8f2d56, 
+        roughness: 0.5 
+      })
+    );
+    sleeve.position.set(1.32, 0.96, -2.25);
+    sleeve.rotation.x = -0.18;
+    roomGroup.add(sleeve);
+
+    const vinylHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.65, 0.65), 
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    vinylHitbox.position.set(0.88, 0.98, -2.08);
+    roomGroup.add(vinylHitbox);
+    registerInteractive(vinylHitbox, {
+      id: 'vinyl',
+      title: '類比黑膠唱盤 // ANALOG VINYL',
+      desc: '深夜京都雨夜的最佳良伴。點擊切換播放／暫停，唱臂會自動落針並啟動環境黑膠旋律。',
+      camPos: new THREE.Vector3(0.85, 1.55, -0.85),
+      camTarget: new THREE.Vector3(0.82, 0.88, -2.08),
+      highlightMesh: turntableBase
+    });
+
+    const plantGroup = new THREE.Group();
+    plantGroup.position.set(-1.75, 0, 1.55);
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.42, 20), matPot);
+    pot.position.y = 0.21;
+    pot.castShadow = true;
+    plantGroup.add(pot);
+
+    function createMonsteraTexture(tint) {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.fillStyle = tint;
+      ctx.beginPath();
+      ctx.moveTo(128, 16);
+      ctx.bezierCurveTo(214, 36, 236, 130, 128, 244);
+      ctx.bezierCurveTo(20, 130, 42, 36, 128, 16);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(180, 230, 190, 0.55)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(128, 28);
+      ctx.lineTo(128, 230);
+      ctx.stroke();
+      ctx.globalCompositeOperation = 'destination-out';
+      [[92, 78, 18, 30], [162, 74, 16, 28], [74, 118, 20, 24], [176, 116, 20, 26],
+        [98, 156, 16, 22], [164, 154, 16, 22], [112, 190, 13, 18], [150, 188, 13, 18]
+      ].forEach(([x, y, rx, ry]) => {
+        ctx.beginPath();
+        ctx.ellipse(x, y, rx, ry, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.beginPath();
+      ctx.moveTo(18, 96); ctx.lineTo(58, 108); ctx.lineTo(22, 124); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(238, 100); ctx.lineTo(198, 114); ctx.lineTo(236, 128); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(36, 168); ctx.lineTo(70, 176); ctx.lineTo(40, 190); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(220, 170); ctx.lineTo(186, 178); ctx.lineTo(218, 194); ctx.fill();
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+    const matLeaf = new THREE.MeshStandardMaterial({
+      map: createMonsteraTexture('#2f7d52'),
+      transparent: true,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.62
+    });
+    const matLeafLight = new THREE.MeshStandardMaterial({
+      map: createMonsteraTexture('#3e9a68'),
+      transparent: true,
+      alphaTest: 0.35,
+      side: THREE.DoubleSide,
+      roughness: 0.58
+    });
+    const leafGeo = new THREE.PlaneGeometry(0.52, 0.78);
+
+    const leavesGroup = new THREE.Group();
+    leavesGroup.position.y = 0.4;
+    const leafConfigs = [
+      { rot: [-0.7, 0.4, 0.15], y: 0.42, mat: matLeaf },
+      { rot: [-0.55, 1.7, -0.2], y: 0.55, mat: matLeafLight },
+      { rot: [-0.8, 2.8, 0.1], y: 0.36, mat: matLeaf },
+      { rot: [-0.5, 4.1, -0.15], y: 0.62, mat: matLeafLight },
+      { rot: [-0.65, 5.3, 0.05], y: 0.48, mat: matLeaf },
+      { rot: [-0.4, 0.9, 0.25], y: 0.72, mat: matLeafLight },
+    ];
+    leafConfigs.forEach(cfg => {
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.016, cfg.y, 6), matPlant);
+      stem.position.y = cfg.y * 0.5;
+      const leaf = new THREE.Mesh(leafGeo, cfg.mat);
+      leaf.position.set(0, cfg.y, 0);
+      leaf.castShadow = !isMobile;
+      const branch = new THREE.Group();
+      branch.add(stem, leaf);
+      branch.rotation.set(...cfg.rot);
+      leavesGroup.add(branch);
+    });
+    plantGroup.add(leavesGroup);
+    roomGroup.add(plantGroup);
+
+    const shelfPot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.16, 16), matPot);
+    shelfPot.position.set(0.05, 2.46, -2.22);
+    const shelfBush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 1), matPlantLight);
+    shelfBush.position.set(0.05, 2.6, -2.22);
+    roomGroup.add(shelfPot, shelfBush);
+
+    const fpShell = new THREE.Group();
+    fpShell.visible = false;
+    const shellPlaster = matWallPlaster.clone();
+    const shellTimber = matWallTimber.clone();
+    function shellBox(w, h, d, mat, x, y, z) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      mesh.position.set(x, y, z);
+      mesh.receiveShadow = true;
+      fpShell.add(mesh);
+      return mesh;
+    }
+    shellBox(5.2, 1.05, 0.16, shellPlaster, 0, 0.52, 2.5);
+    shellBox(5.2, 0.55, 0.16, shellTimber, 0, 3.22, 2.5);
+    shellBox(1.35, 1.7, 0.16, shellTimber, -1.9, 1.9, 2.5);
+    shellBox(1.15, 1.7, 0.16, shellTimber, 2.0, 1.9, 2.5);
+    const frontWashi = new THREE.Mesh(new THREE.PlaneGeometry(2.15, 1.7), matWashi);
+    frontWashi.position.set(0.15, 1.9, 2.42);
+    fpShell.add(frontWashi);
+    const frontLattice = new THREE.Group();
+    for (let x = -0.8; x <= 1.15; x += 0.32) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.7, 0.04), frameMat);
+      bar.position.set(x, 1.9, 2.46);
+      frontLattice.add(bar);
+    }
+    for (let y = 1.25; y <= 2.55; y += 0.55) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.04, 0.04), frameMat);
+      bar.position.set(0.15, y, 2.46);
+      frontLattice.add(bar);
+    }
+    fpShell.add(frontLattice);
+    shellBox(0.16, 3.5, 5.2, shellPlaster, 2.5, 1.75, 0);
+    shellBox(0.22, 3.5, 0.22, shellTimber, 2.42, 1.75, 2.4);
+    shellBox(0.22, 3.5, 0.22, shellTimber, 2.42, 1.75, -2.4);
+    const ceiling = new THREE.Mesh(
+      new THREE.BoxGeometry(5.2, 0.12, 5.2),
+      new THREE.MeshStandardMaterial({ color: 0x6a5344, roughness: 0.8 })
+    );
+    ceiling.position.set(0, 3.56, 0);
+    fpShell.add(ceiling);
+    const outside = new THREE.Group();
+    const outsideGround = new THREE.Mesh(
+      new THREE.BoxGeometry(6, 0.08, 3.2),
+      new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.9 })
+    );
+    outsideGround.position.set(0.2, 0.02, 4.3);
+    const outsideRoof = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.28, 1.4),
+      new THREE.MeshStandardMaterial({ color: 0x16141c, roughness: 0.85 })
+    );
+    outsideRoof.position.set(0.4, 2.15, 4.6);
+    outsideRoof.rotation.x = 0.35;
+    const fpLanternMat = new THREE.MeshStandardMaterial({
+      color: 0xffaa44, emissive: 0xff7722, emissiveIntensity: 0.2
+    });
+    const fpLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.26, 10), fpLanternMat);
+    fpLantern.position.set(1.15, 1.7, 3.55);
+    const lanternCord = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.008, 0.008, 0.7, 6),
+      new THREE.MeshStandardMaterial({ color: 0x222222 })
+    );
+    lanternCord.position.set(1.15, 2.15, 3.55);
+    outside.add(outsideGround, outsideRoof, fpLantern, lanternCord);
+    fpShell.add(outside);
+    roomGroup.add(fpShell);
+
+    const plantHitbox = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 1.25, 0.85), 
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    plantHitbox.position.set(-1.75, 0.62, 1.55);
+    roomGroup.add(plantHitbox);
+    registerInteractive(plantHitbox, {
+      id: 'plant',
+      title: '窗邊龜背芋 // MONSTERA DELICIOSA',
+      desc: '白天承接京都格柵窗灑進的斜陽，夜晚則被蜜紅燈條勾勒出深邃葉影。點擊可輕觸葉片。',
+      camPos: new THREE.Vector3(-0.35, 1.35, 2.45),
+      camTarget: new THREE.Vector3(-1.75, 0.72, 1.55),
+      highlightMesh: pot
+    });
+
+    const dustCount = isMobile ? 25 : 50;
+    const dustGeo = new THREE.BufferGeometry();
+    const dustPos = new Float32Array(dustCount * 3);
+    const dustSizes = new Float32Array(dustCount);
+    for (let i = 0; i < dustCount; i++) {
+      const i3 = i * 3;
+      dustPos[i3] = (Math.random() - 0.5) * 4.0;
+      dustPos[i3 + 1] = 0.3 + Math.random() * 2.8;
+      dustPos[i3 + 2] = -2.2 + Math.random() * 3.0;
+      dustSizes[i] = 0.015 + Math.random() * 0.02;
+    }
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    dustGeo.setAttribute('size', new THREE.BufferAttribute(dustSizes, 1));
+    
+    const dustMat = new THREE.PointsMaterial({ 
+      color: 0xffb3c6,
+      size: 0.03,
+      sizeAttenuation: true,
+      transparent: true, 
+      opacity: 0.4,
+      map: (() => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 32;
+        const ctx = canvas.getContext('2d');
+        const gradient = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+        gradient.addColorStop(0, 'rgba(255,255,255,1)');
+        gradient.addColorStop(0.5, 'rgba(255,255,255,0.5)');
+        gradient.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = gradient;
+        ctx.fillRect(0, 0, 32, 32);
+        const tex = new THREE.CanvasTexture(canvas);
+        return tex;
+      })()
+    });
+    const dustParticles = new THREE.Points(dustGeo, dustMat);
+    scene.add(dustParticles);
+
+    let audioCtx = null;
+    let ambientGain = null;
+    let oscillators = [];
+
+    function toggleVinylAudio(play) {
+      if (play) {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          ambientGain = audioCtx.createGain();
+          ambientGain.gain.value = 0.06;
+          ambientGain.connect(audioCtx.destination);
+
+          [174.61, 220.0, 261.63, 329.63].forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const filter = audioCtx.createBiquadFilter();
+            osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+            osc.frequency.value = freq;
+            filter.type = 'lowpass';
+            filter.frequency.value = 520;
+            osc.connect(filter);
+            filter.connect(ambientGain);
+            osc.start();
+            oscillators.push(osc);
+          });
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        ambientGain.gain.setTargetAtTime(0.06, audioCtx.currentTime, 0.3);
+      } else if (ambientGain && audioCtx) {
+        ambientGain.gain.setTargetAtTime(0.0001, audioCtx.currentTime, 0.25);
+      }
+    }
+
+    const skyColors = {
+      night: new THREE.Color(0x1a1530),
+      dawn:  new THREE.Color(0xd96b52),
+      day:   new THREE.Color(0xc5d9f0),
+      dusk:  new THREE.Color(0xb84a62),
+    };
+
+    function updateDayNightCycle(elapsed) {
+      const t = state.timeOfDay;
+      const rad = ((t - 6) / 24) * Math.PI * 2;
+      const sunHeight = Math.sin(rad);
+      const dayFactor = THREE.MathUtils.clamp((sunHeight + 0.25) / 1.15, 0, 1);
+      const twilightFactor = Math.max(0, 1 - Math.abs(sunHeight) * 3.2);
+
+      const bgCol = skyColors.night.clone().lerp(skyColors.day, dayFactor);
+      if (twilightFactor > 0.05) {
+        bgCol.lerp(t < 12 ? skyColors.dawn : skyColors.dusk, twilightFactor * 0.65);
+      }
+      scene.background.copy(bgCol);
+      scene.fog.color.copy(bgCol);
+
+      const sunLift = Math.max(sunHeight, -0.15);
+      sunLight.position.set(-6.2, 0.9 + sunLift * 4.4, 0.55);
+      sunLight.intensity = 0.25 + dayFactor * 2.6;
+
+      const sunCol = new THREE.Color(0x6a7eb8).lerp(new THREE.Color(0xffd9a8), dayFactor);
+      if (twilightFactor > 0.1) sunCol.lerp(new THREE.Color(0xff8855), twilightFactor * 0.7);
+      sunLight.color.copy(sunCol);
+
+      hemiLight.color.set(0xffe0c2).lerp(new THREE.Color(0xfff3e0), dayFactor);
+      hemiLight.intensity = 0.2 + dayFactor * 0.42;
+      warmFill.intensity = (1 - dayFactor) * 0.2;
+      fpLanternMat.emissiveIntensity = 0.15 + (1 - dayFactor) * 2.1;
+
+      renderer.toneMappingExposure = 0.85 + dayFactor * 0.45;
+
+      let targetLedIntensity = 0;
+      if (state.ledMode === 'auto') {
+        targetLedIntensity = (1 - dayFactor * 0.9);
+      } else if (state.ledMode === 'on') {
+        targetLedIntensity = 1.0;
+      } else if (state.ledMode === 'pulse') {
+        targetLedIntensity = 0.45 + (Math.sin(elapsed * 3.0) * 0.5 + 0.5) * 0.75;
+      } else {
+        targetLedIntensity = 0.0;
+      }
+
+      const ledSpan = THREE.MathUtils.clamp((targetLedIntensity - 0.1) / 0.9, 0, 1);
+      matHoneyLed.emissiveIntensity = (targetLedIntensity <= 0.1 ? targetLedIntensity / 0.1 : 1) * 0.22 + ledSpan * 0.48;
+      shelfGlowMat.opacity = targetLedIntensity * 0.34;
+      honeyLightDesk.intensity = targetLedIntensity * 2.4;
+      honeyLightShelf.intensity = targetLedIntensity * 0.72;
+      honeyLightCeiling.intensity = targetLedIntensity * 0.85;
+
+      const hh = String(Math.floor(t)).padStart(2, '0');
+      const mm = String(Math.floor((t % 1) * 60)).padStart(2, '0');
+      let period = '京都夜色';
+      if (t >= 5 && t < 8) period = '京都晨光';
+      else if (t >= 8 && t < 16.5) period = '町家午後';
+      else if (t >= 16.5 && t < 19) period = '鴨川黃昏';
+      document.getElementById('time-label').textContent = `${hh}:${mm} · ${period}`;
+      updatePresetActiveStates();
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const tooltip = document.getElementById('hover-tooltip');
+    let downPos = { x: 0, y: 0 };
+    let desiredCamPos = null;
+    let desiredTarget = null;
+    let plantWobble = 0;
+    let parallaxOffset = { x: 0, y: 0 };
+    
+    window.desiredCamPos = desiredCamPos;
+    window.desiredTarget = desiredTarget;
+    window.setCamera = (pos, target) => {
+      desiredCamPos = pos;
+      desiredTarget = target;
+    };
+    window.setDioramaView = (px, py, pz, tx, ty, tz) => {
+      desiredCamPos = new THREE.Vector3(px, py, pz);
+      desiredTarget = new THREE.Vector3(tx, ty, tz);
+    };
+
+    function updatePointerCoords(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function openDetailCard(meta) {
+      state.focusedTarget = meta;
+      const fly = state.viewMode !== 'fp';
+      if (fly) {
+        desiredCamPos = meta.camPos.clone();
+        desiredTarget = meta.camTarget.clone();
+        document.getElementById('btn-reset').style.display = 'flex';
+      }
+
+      const card = document.getElementById('detail-card');
+      document.getElementById('card-title').textContent = meta.title;
+      document.getElementById('card-desc').textContent = meta.desc;
+
+      const actionsEl = document.getElementById('card-actions');
+      actionsEl.innerHTML = '';
+
+      if (meta.id === 'pc') {
+        const btn = document.createElement('button');
+        btn.className = 'pill-btn active';
+        btn.textContent = '🖥️ 切換螢幕介面';
+        btn.onclick = () => {
+          state.pcScreenMode = (state.pcScreenMode + 1) % 2;
+          const tex = createScreenTexture(state.pcScreenMode);
+          matScreen.map = tex;
+          matScreen.emissiveMap = tex;
+          matScreen.needsUpdate = true;
+        };
+        actionsEl.appendChild(btn);
+      } else if (meta.id === 'vinyl') {
+        const btn = document.createElement('button');
+        btn.className = 'pill-btn active';
+        btn.textContent = state.vinylPlaying ? '⏸ 暫停黑膠' : '▶️ 播放黑膠';
+        btn.onclick = () => {
+          state.vinylPlaying = !state.vinylPlaying;
+          toggleVinylAudio(state.vinylPlaying);
+          btn.textContent = state.vinylPlaying ? '⏸ 暫停黑膠' : '▶️ 播放黑膠';
+        };
+        actionsEl.appendChild(btn);
+      } else if (meta.id === 'plant') {
+        const btn = document.createElement('button');
+        btn.className = 'pill-btn active';
+        btn.textContent = '🌿 輕觸葉片';
+        btn.onclick = () => { plantWobble = 1.0; };
+        actionsEl.appendChild(btn);
+      } else if (meta.id === 'led') {
+        const btn = document.createElement('button');
+        btn.className = 'pill-btn active';
+        btn.textContent = '💡 切換燈條模式';
+        btn.onclick = () => cycleLedMode();
+        actionsEl.appendChild(btn);
+      }
+
+      card.classList.add('open');
+    }
+    window.openDetailCard = openDetailCard;
+
+    function resetCameraView() {
+      state.focusedTarget = null;
+      desiredCamPos = defaultCamPos.clone();
+      desiredTarget = defaultTarget.clone();
+      document.getElementById('detail-card').classList.remove('open');
+      document.getElementById('btn-reset').style.display = 'none';
+    }
+
+    const fp = {
+      yaw: 0.4,
+      pitch: -0.08,
+      pos: new THREE.Vector3(0.25, 1.6, 0.15),
+      keys: {},
+      lookId: null,
+      lastX: 0,
+      lastY: 0,
+      lockedAtDown: false,
+    };
+    const joyVec = { x: 0, y: 0 };
+    let modeBlend = null;
+    let fpHover = null;
+    const fpNDC = new THREE.Vector2(0, 0);
+    const useTouch = isMobile || window.matchMedia('(pointer: coarse)').matches;
+    if (useTouch) document.body.classList.add('is-touch');
+
+    const obstacles = [
+      { minX: -2.4, maxX: -0.95, minZ: -1.75, maxZ: 1.05 },
+      { minX: -0.05, maxX: 1.75, minZ: -2.5, maxZ: -1.55 },
+      { cx: -1.75, cz: 1.55, r: 0.48 },
+    ];
+    const playerR = 0.26;
+
+    function blocked(x, z) {
+      if (x < -2.12 || x > 2.12 || z < -2.12 || z > 2.12) return true;
+      for (const o of obstacles) {
+        if (o.r) {
+          if (Math.hypot(x - o.cx, z - o.cz) < o.r + playerR) return true;
+        } else if (x > o.minX - playerR && x < o.maxX + playerR && z > o.minZ - playerR && z < o.maxZ + playerR) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function applyLook() {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = fp.yaw;
+      camera.rotation.x = fp.pitch;
+      camera.rotation.z = 0;
+    }
+
+    function updateViewButton() {
+      const btn = document.getElementById('btn-view');
+      const on = state.viewMode === 'fp';
+      btn.classList.toggle('active', on);
+      btn.innerHTML = on
+        ? '<span>🏞</span><span class="btn-text"> 全景</span>'
+        : '<span>🚶</span><span class="btn-text"> 第一人稱</span>';
+    }
+
+    function setFpHover(meta) {
+      if (fpHover === meta) {
+        const mesh = meta?.highlightMesh;
+        if (mesh?.userData._hiMat && mesh.userData._baseMat === matHoneyLed) {
+          mesh.userData._hiMat.emissiveIntensity = matHoneyLed.emissiveIntensity + 0.35;
+        }
+        return;
+      }
+      if (fpHover?.highlightMesh?.userData._baseMat) {
+        fpHover.highlightMesh.material = fpHover.highlightMesh.userData._baseMat;
+      }
+      fpHover = meta;
+      const mesh = meta?.highlightMesh;
+      if (mesh) {
+        if (!mesh.userData._hiMat) {
+          mesh.userData._baseMat = mesh.material;
+          mesh.userData._hiMat = mesh.material.clone();
+          if (mesh.material !== matHoneyLed) {
+            mesh.userData._hiMat.emissive = new THREE.Color(0xff2e63);
+            mesh.userData._hiMat.emissiveIntensity = 0.4;
+          }
+        }
+        if (mesh.userData._baseMat === matHoneyLed) {
+          mesh.userData._hiMat.emissive.copy(matHoneyLed.emissive);
+          mesh.userData._hiMat.emissiveIntensity = matHoneyLed.emissiveIntensity + 0.35;
+        }
+        mesh.material = mesh.userData._hiMat;
+      }
+      document.getElementById('crosshair').classList.toggle('hot', !!meta);
+      if (meta) {
+        tooltip.textContent = meta.title;
+        tooltip.style.left = '50%';
+        tooltip.style.top = '46%';
+        tooltip.style.opacity = '1';
+      } else if (state.viewMode === 'fp') {
+        tooltip.style.opacity = '0';
+      }
+    }
+
+    function interactFromView() {
+      raycaster.setFromCamera(fpNDC, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      if (!hits.length) return;
+      const meta = hits[0].object.userData.interactive;
+      if (meta.id === 'plant') plantWobble = 1.0;
+      openDetailCard(meta);
+    }
+
+    function enterFP() {
+      if (state.viewMode === 'fp' || modeBlend) return;
+      roomGroup.rotation.set(0, 0, 0);
+      parallaxOffset.x = 0;
+      parallaxOffset.y = 0;
+      desiredCamPos = null;
+      desiredTarget = null;
+      document.getElementById('detail-card').classList.remove('open');
+      document.getElementById('btn-reset').style.display = 'none';
+      const fromPos = camera.position.clone();
+      const fromQuat = camera.quaternion.clone();
+      camera.position.copy(fp.pos);
+      applyLook();
+      const toQuat = camera.quaternion.clone();
+      camera.position.copy(fromPos);
+      camera.quaternion.copy(fromQuat);
+      state.viewMode = 'fp';
+      controls.enabled = false;
+      document.body.classList.add('fp-mode');
+      updateViewButton();
+      modeBlend = {
+        to: 'fp',
+        fromPos, toPos: fp.pos.clone(), fromQuat, toQuat, t: 0,
+      };
+    }
+
+    function exitFP() {
+      if (state.viewMode !== 'fp' || modeBlend) return;
+      if (document.pointerLockElement) document.exitPointerLock();
+      setFpHover(null);
+      fpShell.visible = false;
+      const fromPos = camera.position.clone();
+      const fromQuat = camera.quaternion.clone();
+      const aspect = window.innerWidth / window.innerHeight;
+      const toPos = (aspect < 1 ? camera.position.clone() : defaultCamPos.clone());
+      if (aspect < 1) {
+        const vFov = THREE.MathUtils.degToRad(42);
+        const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect);
+        const dist = (3.55 * 1.12) / Math.sin(Math.min(vFov, hFov) / 2);
+        const target = new THREE.Vector3(0, 1.55, -0.15);
+        toPos.copy(target).addScaledVector(new THREE.Vector3(1, 0.55, 1).normalize(), dist);
+        camera.position.copy(toPos);
+        camera.lookAt(target);
+      } else {
+        camera.position.copy(defaultCamPos);
+        camera.lookAt(defaultTarget);
+      }
+      const toQuat = camera.quaternion.clone();
+      camera.position.copy(fromPos);
+      camera.quaternion.copy(fromQuat);
+      modeBlend = { to: 'diorama', fromPos, toPos, fromQuat, toQuat, t: 0 };
+      document.body.classList.remove('fp-mode');
+      state.viewMode = 'diorama';
+      updateViewButton();
+    }
+
+    window.enterFP = enterFP;
+    window.exitFP = exitFP;
+    window.setFPPose = ({ x, y = 1.6, z, yaw, pitch = -0.12 }) => {
+      modeBlend = null;
+      state.viewMode = 'fp';
+      roomGroup.rotation.set(0, 0, 0);
+      fp.pos.set(x, y, z);
+      fp.yaw = yaw;
+      fp.pitch = pitch;
+      camera.position.copy(fp.pos);
+      applyLook();
+      fpShell.visible = true;
+      controls.enabled = false;
+      desiredCamPos = null;
+      document.body.classList.add('fp-mode');
+      updateViewButton();
+    };
+
+    document.getElementById('btn-view').addEventListener('click', () => {
+      if (state.viewMode === 'fp') exitFP();
+      else enterFP();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      fp.keys[e.code] = true;
+      if (e.code === 'Escape' && document.pointerLockElement) document.exitPointerLock();
+    });
+    window.addEventListener('keyup', (e) => { fp.keys[e.code] = false; });
+
+    const joystick = document.getElementById('joystick');
+    const joyKnob = joystick.querySelector('.joy-knob');
+    let joyId = null;
+    function moveJoy(e) {
+      const rect = joystick.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      let dx = e.clientX - cx;
+      let dy = e.clientY - cy;
+      const max = rect.width * 0.36;
+      const len = Math.hypot(dx, dy) || 1;
+      const clamped = Math.min(len, max);
+      dx = (dx / len) * clamped;
+      dy = (dy / len) * clamped;
+      joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+      joyVec.x = dx / max;
+      joyVec.y = dy / max;
+    }
+    joystick.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      joyId = e.pointerId;
+      joystick.setPointerCapture(e.pointerId);
+      moveJoy(e);
+    });
+    joystick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyId) return;
+      moveJoy(e);
+    });
+    function endJoy(e) {
+      if (e.pointerId !== joyId) return;
+      joyId = null;
+      joyVec.x = 0;
+      joyVec.y = 0;
+      joyKnob.style.transform = 'translate(-50%, -50%)';
+    }
+    joystick.addEventListener('pointerup', endJoy);
+    joystick.addEventListener('pointercancel', endJoy);
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      downPos = { x: e.clientX, y: e.clientY };
+      if (state.viewMode === 'fp') {
+        fp.lockedAtDown = document.pointerLockElement === renderer.domElement;
+        fp.lookId = e.pointerId;
+        fp.lastX = e.clientX;
+        fp.lastY = e.clientY;
+        return;
+      }
+      desiredCamPos = null;
+    });
+
+    renderer.domElement.addEventListener('pointermove', (e) => {
+      if (state.viewMode === 'fp') {
+        if (document.pointerLockElement === renderer.domElement) {
+          fp.yaw -= e.movementX * 0.0022;
+          fp.pitch -= e.movementY * 0.0022;
+          fp.pitch = THREE.MathUtils.clamp(fp.pitch, -1.15, 1.15);
+          applyLook();
+        } else if (fp.lookId === e.pointerId && useTouch) {
+          fp.yaw -= (e.clientX - fp.lastX) * 0.005;
+          fp.pitch -= (e.clientY - fp.lastY) * 0.005;
+          fp.pitch = THREE.MathUtils.clamp(fp.pitch, -1.15, 1.15);
+          fp.lastX = e.clientX;
+          fp.lastY = e.clientY;
+          applyLook();
+        }
+        return;
+      }
+      updatePointerCoords(e.clientX, e.clientY);
+      if (!isMobile) {
+        parallaxOffset.x = pointer.x * 0.18;
+        parallaxOffset.y = pointer.y * 0.12;
+
+        raycaster.setFromCamera(pointer, camera);
+        const hits = raycaster.intersectObjects(interactiveObjects, false);
+        if (hits.length > 0) {
+          document.body.style.cursor = 'pointer';
+          tooltip.textContent = hits[0].object.userData.interactive.title;
+          tooltip.style.left = `${e.clientX}px`;
+          tooltip.style.top = `${e.clientY}px`;
+          tooltip.style.opacity = '1';
+        } else {
+          document.body.style.cursor = 'grab';
+          tooltip.style.opacity = '0';
+        }
+      }
+    });
+
+    renderer.domElement.addEventListener('pointerup', (e) => {
+      const dist = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+      if (state.viewMode === 'fp') {
+        fp.lookId = null;
+        if (dist > 8 || modeBlend) return;
+        if (!useTouch && !fp.lockedAtDown) {
+          renderer.domElement.requestPointerLock();
+          return;
+        }
+        interactFromView();
+        return;
+      }
+      if (dist > 6) return;
+
+      updatePointerCoords(e.clientX, e.clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      if (hits.length > 0) {
+        const meta = hits[0].object.userData.interactive;
+        if (meta.id === 'plant') plantWobble = 1.0;
+        openDetailCard(meta);
+      }
+    });
+
+    function updateFirstPerson(dt) {
+      if (modeBlend || state.viewMode !== 'fp') return;
+      let mx = 0;
+      let mz = 0;
+      if (fp.keys.KeyW || fp.keys.ArrowUp) mz += 1;
+      if (fp.keys.KeyS || fp.keys.ArrowDown) mz -= 1;
+      if (fp.keys.KeyD || fp.keys.ArrowRight) mx += 1;
+      if (fp.keys.KeyA || fp.keys.ArrowLeft) mx -= 1;
+      mx += joyVec.x;
+      mz += -joyVec.y;
+      const len = Math.hypot(mx, mz);
+      if (len > 1) { mx /= len; mz /= len; }
+      const speed = 1.55;
+      const sin = Math.sin(fp.yaw);
+      const cos = Math.cos(fp.yaw);
+      const vx = (-sin * mz + cos * mx) * speed;
+      const vz = (-cos * mz - sin * mx) * speed;
+      const nx = fp.pos.x + vx * dt;
+      const nz = fp.pos.z + vz * dt;
+      if (!blocked(nx, fp.pos.z)) fp.pos.x = nx;
+      if (!blocked(fp.pos.x, nz)) fp.pos.z = nz;
+      fp.pos.y = 1.6;
+      camera.position.copy(fp.pos);
+      applyLook();
+
+      raycaster.setFromCamera(fpNDC, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, false);
+      setFpHover(hits.length ? hits[0].object.userData.interactive : null);
+    }
+
+    function updateModeBlend(dt) {
+      if (!modeBlend) return;
+      modeBlend.t += dt / 0.9;
+      const k = Math.min(modeBlend.t, 1);
+      const s = k * k * (3 - 2 * k);
+      camera.position.lerpVectors(modeBlend.fromPos, modeBlend.toPos, s);
+      camera.quaternion.slerpQuaternions(modeBlend.fromQuat, modeBlend.toQuat, s);
+      if (modeBlend.to === 'fp') {
+        fpShell.visible = camera.position.z < 2.15 && camera.position.x < 2.35;
+      }
+      if (k >= 1) {
+        const dest = modeBlend.to;
+        modeBlend = null;
+        if (dest === 'fp') {
+          camera.position.copy(fp.pos);
+          applyLook();
+          fpShell.visible = true;
+        } else {
+          fpShell.visible = false;
+          controls.enabled = true;
+          updateCameraForAspect();
+        }
+      }
+    }
+
+    const timeSlider = document.getElementById('time-slider');
+    const btnAutoTime = document.getElementById('btn-auto-time');
+
+    timeSlider.addEventListener('input', (e) => {
+      state.timeOfDay = parseFloat(e.target.value);
+      state.autoTime = false;
+      btnAutoTime.classList.remove('active');
+      btnAutoTime.textContent = '⏸ 手動時間';
+      updatePresetActiveStates();
+    });
+
+    function updatePresetActiveStates() {
+      const presets = document.querySelectorAll('.mini-btn[data-time]');
+      presets.forEach(btn => {
+        const time = parseFloat(btn.dataset.time);
+        btn.classList.toggle('active', Math.abs(state.timeOfDay - time) < 0.1);
+      });
+    }
+
+    document.querySelectorAll('.mini-btn[data-time]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.timeOfDay = parseFloat(btn.dataset.time);
+        timeSlider.value = state.timeOfDay;
+        state.autoTime = false;
+        btnAutoTime.classList.remove('active');
+        btnAutoTime.textContent = '⏸ 手動時間';
+        updatePresetActiveStates();
+      });
+    });
+
+    btnAutoTime.addEventListener('click', () => {
+      state.autoTime = !state.autoTime;
+      btnAutoTime.classList.toggle('active', state.autoTime);
+      btnAutoTime.textContent = state.autoTime ? '▶ 自動流逝' : '⏸ 手動時間';
+    });
+
+    const ledModes = ['auto', 'on', 'pulse', 'off'];
+    const ledLabels = { 
+      auto: '🔴 燈條：自動', 
+      on: '🔴 燈條：常亮', 
+      pulse: '💓 燈條：呼吸', 
+      off: '⚫ 燈條：關閉' 
+    };
+    function cycleLedMode() {
+      const idx = (ledModes.indexOf(state.ledMode) + 1) % ledModes.length;
+      state.ledMode = ledModes[idx];
+      const btn = document.getElementById('btn-led');
+      btn.innerHTML = `<span>${ledLabels[state.ledMode].split(' ')[0]}</span><span class="btn-text"> ${ledLabels[state.ledMode].split(' ').slice(1).join(' ')}</span>`;
+      btn.classList.toggle('active', state.ledMode !== 'off');
+    }
+    document.getElementById('btn-led').addEventListener('click', cycleLedMode);
+
+    document.getElementById('btn-hints').addEventListener('click', (e) => {
+      state.showHints = !state.showHints;
+      e.currentTarget.classList.toggle('active', state.showHints);
+      interactiveObjects.forEach(obj => {
+        const targetMesh = obj.userData.interactive.highlightMesh;
+        if (targetMesh && targetMesh.material && targetMesh.material !== matHoneyLed) {
+          targetMesh.material.emissive = new THREE.Color(state.showHints ? 0xff2e63 : 0x000000);
+          targetMesh.material.emissiveIntensity = state.showHints ? 0.35 : 0;
+        }
+      });
+    });
+
+    document.getElementById('btn-gyro').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      if (!state.gyroEnabled) {
+        if (typeof DeviceOrientationEvent !== 'undefined' && 
+            typeof DeviceOrientationEvent.requestPermission === 'function') {
+          try {
+            const res = await DeviceOrientationEvent.requestPermission();
+            if (res !== 'granted') return;
+          } catch { return; }
+        }
+        state.gyroEnabled = true;
+        btn.classList.add('active');
+      } else {
+        state.gyroEnabled = false;
+        btn.classList.remove('active');
+        parallaxOffset = { x: 0, y: 0 };
+      }
+    });
+
+    window.addEventListener('deviceorientation', (e) => {
+      if (!state.gyroEnabled || e.gamma === null || e.beta === null) return;
+      parallaxOffset.x = THREE.MathUtils.clamp(e.gamma / 45, -1, 1) * 0.35;
+      parallaxOffset.y = THREE.MathUtils.clamp((e.beta - 45) / 45, -1, 1) * 0.25;
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', resetCameraView);
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (state.viewMode !== 'fp') updateCameraForAspect();
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      if (state.autoTime) {
+        state.timeOfDay = (state.timeOfDay + dt * 0.5) % 24;
+        timeSlider.value = state.timeOfDay;
+        updatePresetActiveStates();
+      }
+      updateDayNightCycle(elapsed);
+
+      if (state.vinylPlaying) {
+        vinylDiscGroup.rotation.y += dt * 2.2;
+        toneArmPivot.rotation.y = THREE.MathUtils.lerp(toneArmPivot.rotation.y, 0.14, dt * 4);
+      } else {
+        toneArmPivot.rotation.y = THREE.MathUtils.lerp(toneArmPivot.rotation.y, -0.35, dt * 4);
+      }
+
+      const breeze = Math.sin(elapsed * 1.4) * 0.025;
+      if (plantWobble > 0.001) {
+        leavesGroup.rotation.z = breeze + Math.sin(elapsed * 18) * plantWobble * 0.14;
+        plantWobble *= Math.pow(0.08, dt);
+      } else {
+        leavesGroup.rotation.z = breeze;
+      }
+
+      dustParticles.rotation.y = elapsed * 0.03;
+      dustParticles.position.y = Math.sin(elapsed * 0.6) * 0.06;
+
+      if (state.viewMode === 'fp') {
+        updateModeBlend(dt);
+        updateFirstPerson(dt);
+      } else if (modeBlend) {
+        updateModeBlend(dt);
+      } else {
+        if (desiredCamPos && desiredTarget) {
+          camera.position.lerp(desiredCamPos, dt * 4.5);
+          controls.target.lerp(desiredTarget, dt * 4.5);
+          if (camera.position.distanceTo(desiredCamPos) < 0.03) {
+            desiredCamPos = null;
+          }
+        }
+        if (!state.gyroEnabled) {
+          roomGroup.rotation.y = THREE.MathUtils.lerp(roomGroup.rotation.y, parallaxOffset.x * 0.12, dt * 5);
+          roomGroup.rotation.x = THREE.MathUtils.lerp(roomGroup.rotation.x, parallaxOffset.y * 0.08, dt * 5);
+        } else {
+          roomGroup.rotation.y = THREE.MathUtils.lerp(roomGroup.rotation.y, parallaxOffset.x * 0.12, dt * 5);
+          roomGroup.rotation.x = THREE.MathUtils.lerp(roomGroup.rotation.x, parallaxOffset.y * 0.08, dt * 5);
+        }
+        controls.update();
+      }
+      renderer.render(scene, camera);
+    }
+
+    updateCameraForAspect();
+    animate();
+  </script>
+</body>
+</html>
